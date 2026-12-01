@@ -19,6 +19,32 @@ function send(request, response, status, mime, body, extra = {}) {
   response.end(request.method === 'HEAD' ? undefined : bytes);
 }
 
+// Zepp can probe or resume a download with a single HTTP byte range.
+function sendPackage(request, response, bytes) {
+  const size = bytes.length;
+  const etag = '"' + crypto.createHash('sha256').update(bytes).digest('hex') + '"';
+  const headers = {'Accept-Ranges': 'bytes', ETag: etag};
+  const range = request.headers.range;
+  const ifRange = request.headers['if-range'];
+  if (!range || (ifRange && ifRange !== etag)) {
+    return send(request, response, 200, 'application/octet-stream', bytes, headers);
+  }
+
+  const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+  if (!match || (!match[1] && !match[2])) {
+    // Ignore unsupported units or multi-range requests, as a static server may.
+    return send(request, response, 200, 'application/octet-stream', bytes, headers);
+  }
+  const start = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const end = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  if (start >= size || start > end) {
+    return send(request, response, 416, 'application/octet-stream', Buffer.alloc(0),
+      {...headers, 'Content-Range': 'bytes */' + size});
+  }
+  return send(request, response, 206, 'application/octet-stream', bytes.subarray(start, end + 1),
+    {...headers, 'Content-Range': 'bytes ' + start + '-' + end + '/' + size});
+}
+
 function validKey(entry, secret) {
   const key = Buffer.from(secret, 'base64url');
   if (key.length !== 32 || key.toString('base64url') !== secret) return null;
@@ -51,7 +77,8 @@ const labels = {bip6:['Mr. Connell','Amazfit Bip 6'],bipmax:['Mr. Kincaid','Amaz
 async function route(request,response) {
   if (!['GET','HEAD'].includes(request.method)) return send(request,response,405,'text/plain','Method not allowed', {Allow:'GET, HEAD'});
   if (request.url === '/' || request.url === '/health') return send(request,response,200,'text/plain','Open your personal watch install link.');
-  const match = /^\/i\/(bip6|bipmax)\/([A-Za-z0-9_-]{43})\/(card|qr\.png|face\.zpk)$/.exec(request.url);
+  const pathname = request.url.split('?', 1)[0];
+  const match = /^\/i\/(bip6|bipmax)\/([A-Za-z0-9_-]{43})\/(card|qr\.png|face\.zpk)$/.exec(pathname);
   if (!match) return send(request,response,404,'text/plain','Link unavailable.');
   const [,model,token,file] = match;
   const key = validKey(manifest[model],token);
@@ -63,8 +90,10 @@ async function route(request,response) {
     const png = await qr.toBuffer(uri,{width:432,margin:4,errorCorrectionLevel:'M'});
     return send(request,response,200,'image/png',png);
   }
-  return send(request,response,200,'application/zip',openPackage(model,key),
-    {'Content-Disposition':'attachment; filename="NES-Corner-'+model+'.zpk"'});
+  response.once('finish', () => {
+    console.info('watch-download', model, request.method, response.statusCode, response.getHeader('Content-Length'));
+  });
+  return sendPackage(request, response, openPackage(model,key));
 }
 
 const server = http.createServer((req,res)=>route(req,res).catch(()=>{
