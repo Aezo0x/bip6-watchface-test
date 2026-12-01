@@ -67,9 +67,9 @@ function card(owner, model) {
 main{max-width:28rem;margin:0 auto;padding:clamp(22px,7vw,48px) 20px}h1{margin:0;color:#ffe9ae;line-height:1.15}p{margin:.7em 0}
 img{display:block;width:min(100%,360px);height:auto;margin:1.2em 0;border-radius:8px}
 a{color:#d2e9ff;text-underline-offset:4px}</style>
-<main><h1>${owner}<br>${model}</h1><p>Mike Tyson’s Punch-Out!!</p>
+<main><h1>${owner}<br>${model}</h1><p>Mike Tyson’s Punch-Out!! · Watch face 0.1.1</p>
 <img src="qr.png" width="432" height="432" alt="Zepp install QR for ${model}">
-<p>Save this QR to Photos. In Zepp, open <strong>Developer Mode → Scan</strong> and select the saved picture. You can also scan it from another screen.</p>
+<p>Save this QR to Photos. In Zepp, open <strong>Developer Mode → Watch Face → Scan</strong> and select the saved picture. You can also scan it from another screen.</p>
 <p><a href="qr.png">Open just the QR image</a></p></main></html>`;
 }
 
@@ -78,7 +78,7 @@ async function route(request,response) {
   if (!['GET','HEAD'].includes(request.method)) return send(request,response,405,'text/plain','Method not allowed', {Allow:'GET, HEAD'});
   if (request.url === '/' || request.url === '/health') return send(request,response,200,'text/plain','Open your personal watch install link.');
   const pathname = request.url.split('?', 1)[0];
-  const match = /^\/i\/(bip6|bipmax)\/([A-Za-z0-9_-]{43})\/(card|qr\.png|face\.zpk)$/.exec(pathname);
+  const match = /^\/i\/(bip6|bipmax)\/([A-Za-z0-9_-]{43})\/(card|qr\.png|face(?:-0\.1\.1)?\.zpk)$/.exec(pathname);
   if (!match) return send(request,response,404,'text/plain','Link unavailable.');
   const [,model,token,file] = match;
   const key = validKey(manifest[model],token);
@@ -86,7 +86,7 @@ async function route(request,response) {
   if (file === 'card') return send(request,response,200,'text/html; charset=utf-8',card(...labels[model]),{'Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"});
   if (file === 'qr.png') {
     const host = process.env.RENDER_EXTERNAL_HOSTNAME || 'localhost';
-    const uri = 'zpkd1://' + host + '/i/' + model + '/' + token + '/face.zpk';
+    const uri = 'zpkd1://' + host + '/i/' + model + '/' + token + '/face-0.1.1.zpk';
     const png = await qr.toBuffer(uri,{width:432,margin:4,errorCorrectionLevel:'M'});
     return send(request,response,200,'image/png',png);
   }

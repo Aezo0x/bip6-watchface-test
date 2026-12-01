@@ -22,7 +22,8 @@ test('two watch downloads support Zepp probes and byte-exact resumed transfers',
   await new Promise(ok=>server.listen(0,'127.0.0.1',ok)); t.after(()=>server.close());
   const host='http://127.0.0.1:'+server.address().port;
   for (const [model,name] of [['bip6','Bip-6'],['bipmax','Bip-Max']]) {
-    const url=host+'/i/'+model+'/'+keys[model]+'/face.zpk?test=1';
+    const url=host+'/i/'+model+'/'+keys[model]+'/face-0.1.1.zpk?test=1';
+    assert.equal((await fetch(url.replace('face-0.1.1.zpk','face.zpk'),{method:'HEAD'})).status,200);
     const data=fs.readFileSync(path.join(local,'NES-Corner-'+name+'.zpk'));
     const head=await fetch(url,{method:'HEAD'});assert.equal(head.status,200);
     assert.equal(head.headers.get('content-type'),'application/octet-stream');
