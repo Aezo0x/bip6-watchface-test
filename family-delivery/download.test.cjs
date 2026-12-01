@@ -1,9 +1,24 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
-const server=require('./server.cjs');
-const keys=JSON.parse(fs.readFileSync(process.env.WATCH_KEYS));
-const local=process.env.WATCH_PACKAGES;
+const crypto=require('node:crypto'),os=require('node:os');
 test('two watch downloads support Zepp probes and byte-exact resumed transfers',async t=>{
+  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'watch-range-'));
+  t.after(()=>fs.rmSync(scratch,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(scratch,'node_modules'));
+  // Use the installed QR dependency while isolating all fixtures from real releases.
+  fs.symlinkSync(path.dirname(require.resolve('qrcode/package.json')),path.join(scratch,'node_modules','qrcode'),'junction');
+  fs.copyFileSync(path.join(__dirname,'server.cjs'),path.join(scratch,'server.cjs'));
+  const keys={}, manifest={}, local=scratch;
+  for(const [model,name] of [['bip6','Bip-6'],['bipmax','Bip-Max']]){
+    const key=crypto.randomBytes(32),iv=crypto.randomBytes(12),content=crypto.randomBytes(2048);
+    const enc=crypto.createCipheriv('aes-256-gcm',key,iv);enc.setAAD(Buffer.from(model));
+    const encrypted=Buffer.concat([enc.update(content),enc.final()]);
+    keys[model]=key.toString('base64url');manifest[model]={keyHash:crypto.createHash('sha256').update(key).digest('hex')};
+    fs.writeFileSync(path.join(scratch,model+'.enc'),Buffer.concat([iv,enc.getAuthTag(),encrypted]));
+    fs.writeFileSync(path.join(scratch,'NES-Corner-'+name+'.zpk'),content);
+  }
+  fs.writeFileSync(path.join(scratch,'manifest.json'),JSON.stringify(manifest));
+  const server=require(path.join(scratch,'server.cjs'));
   await new Promise(ok=>server.listen(0,'127.0.0.1',ok)); t.after(()=>server.close());
   const host='http://127.0.0.1:'+server.address().port;
   for (const [model,name] of [['bip6','Bip-6'],['bipmax','Bip-Max']]) {

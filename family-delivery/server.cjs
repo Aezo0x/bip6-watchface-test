@@ -91,7 +91,7 @@ async function route(request,response) {
     return send(request,response,200,'image/png',png);
   }
   response.once('finish', () => {
-    console.info('watch-download', model, request.method, response.statusCode, response.getHeader('Content-Length'));
+    console.info('watch-download', model, request.method, response.statusCode);
   });
   return sendPackage(request, response, openPackage(model,key));
 }
