@@ -78,22 +78,25 @@ async function route(request,response) {
   if (!['GET','HEAD'].includes(request.method)) return send(request,response,405,'text/plain','Method not allowed', {Allow:'GET, HEAD'});
   if (request.url === '/' || request.url === '/health') return send(request,response,200,'text/plain','Open your personal watch install link.');
   const pathname = request.url.split('?', 1)[0];
-  const match = /^\/i\/(bip6|bipmax)\/([A-Za-z0-9_-]{43})\/(card|qr\.png|face(?:-0\.1\.1)?\.zpk)$/.exec(pathname);
+  const match = /^\/i\/(bip6|bipmax)\/([A-Za-z0-9_-]{43})\/(card|qr\.png|comparison\.png|comparison\.zpk|face(?:-0\.1\.1)?\.zpk)$/.exec(pathname);
   if (!match) return send(request,response,404,'text/plain','Link unavailable.');
   const [,model,token,file] = match;
   const key = validKey(manifest[model],token);
   if (!key) return send(request,response,404,'text/plain','Link unavailable.');
   if (file === 'card') return send(request,response,200,'text/html; charset=utf-8',card(...labels[model]),{'Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'"});
-  if (file === 'qr.png') {
+  const comparison = file.startsWith('comparison.');
+  if (comparison && model !== 'bip6') return send(request,response,404,'text/plain','Link unavailable.');
+  if (file === 'qr.png' || file === 'comparison.png') {
     const host = process.env.RENDER_EXTERNAL_HOSTNAME || 'localhost';
-    const uri = 'zpkd1://' + host + '/i/' + model + '/' + token + '/face-0.1.1.zpk';
+    const uri = 'zpkd1://' + host + '/i/' + model + '/' + token + (comparison ? '/comparison.zpk' : '/face-0.1.1.zpk');
     const png = await qr.toBuffer(uri,{width:432,margin:4,errorCorrectionLevel:'M'});
     return send(request,response,200,'image/png',png);
   }
   response.once('finish', () => {
-    console.info('watch-download', model, request.method, response.statusCode);
+    console.info('watch-download', model, comparison ? 'comparison-1.2.1' : 'nes-0.1.1', request.method, response.statusCode);
   });
-  return sendPackage(request, response, openPackage(model,key));
+  const bytes = comparison ? fs.readFileSync(path.join(__dirname, '..', 'punch-out-corner-bip6-v1.2.1.zpk')) : openPackage(model,key);
+  return sendPackage(request, response, bytes);
 }
 
 const server = http.createServer((req,res)=>route(req,res).catch(()=>{
